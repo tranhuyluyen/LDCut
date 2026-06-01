@@ -72,7 +72,10 @@ export async function drawFrame(ctx: RenderEngineContext): Promise<void> {
 
   // Conjunto de IDs audíveis (topAudios já filtrado pelo App: sem img/text,
   // respeita track-mute e clip-mute). Usado para gating de áudio de vídeo.
-  const audibleClips = ctx.topAudios.current ?? [];
+  // NOTA: no preview o App passa topAudios como VALOR (array|null, é um useState),
+  // mas na exportação o renderBridge passa um ref ({current}). Normalizamos ambos.
+  const rawAudios: any = ctx.topAudios as any;
+  const audibleClips: any[] = Array.isArray(rawAudios) ? rawAudios : (rawAudios?.current ?? []);
   const audibleIds = new Set(audibleClips.map((c: any) => String(c.id)));
 
   // 1. Remove grupos de clips que não estão mais visíveis.
