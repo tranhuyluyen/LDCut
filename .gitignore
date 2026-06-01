@@ -6,13 +6,16 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-/src/Render/*
 node_modules
 dist
 dist-ssr
 *.local
-/src-tauri/bin
-/src/renderBridge.tsx
+# Bundled binaries (ffmpeg/ffprobe) are large and platform-specific; keep out of git.
+/src-tauri/bin/*.exe
+/src-tauri/bin/ffmpeg-*
+# Local agent/session data
+.claude/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

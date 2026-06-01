@@ -15,7 +15,7 @@
         "title": "WannaCut",
         "width": 1920,
         "height": 1080,
-        "dragDropEnabled": true
+        "dragDropEnabled": false
       }
     ],
     "security": {
