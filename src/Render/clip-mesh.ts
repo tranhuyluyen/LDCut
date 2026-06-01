@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import {
   clipMediaPath, convertFileSrc, createVideoElement, createVideoTexture,
-  destroyVideoElement, loadImageTexture, syncVideo, textureNaturalSize,
+  dbToLinear, destroyVideoElement, loadImageTexture, syncVideo, textureNaturalSize,
 } from "./media-source";
 import { drawTextCanvas, createTextTexture, textStyleKey } from "./text-texture";
 import { applyTransform, FrameSize } from "./transform";
@@ -87,6 +87,7 @@ export function updateClipGroup(
   projectPath: string,
   frame: FrameSize,
   renderOrder: number,
+  isAudible: boolean = true,
 ): void {
   const type = resolveClipType(clip);
   if (type === "audio") return; // sem visual
@@ -110,12 +111,12 @@ export function updateClipGroup(
     const mediaTime = (Number(clip.beginmoment) || 0) + (time - clip.start) * speed;
     syncVideo(res.video, mediaTime, isPlaying, speed);
 
-    // Áudio: o próprio <video> reproduz o som, sincronizado com a imagem.
-    // O volume vem em dB do interpolador (com fades); convertemos para linear.
+    // Áudio do vídeo: silenciado se o clip não está no conjunto audível
+    // (respeita track-mute + clip-mute via topAudios do App).
+    // Volume em dB → linear via dbToLinear (DRY com audio-playback.ts).
     const db = Number(interp(time, clip, "volume"));
-    const linear = Number.isFinite(db) ? Math.pow(10, db / 20) : 1;
-    res.video.muted = !!clip.mute;
-    res.video.volume = Math.max(0, Math.min(1, linear));
+    res.video.muted = !isAudible;
+    res.video.volume = dbToLinear(db);
   }
 
   // Dimensões naturais para o "contain fit" (fallback: clip.dimensions ou quadro).

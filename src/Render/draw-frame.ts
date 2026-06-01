@@ -1,6 +1,7 @@
 import type * as React from "react";
 import * as THREE from "three";
 import { updateClipGroup, disposeClipGroup } from "./clip-mesh";
+import { syncAudioPlayback } from "./audio-playback";
 
 /**
  * drawFrame: atualiza a cena Three.js para representar a timeline em `ctx.time`
@@ -11,7 +12,8 @@ import { updateClipGroup, disposeClipGroup } from "./clip-mesh";
  * - A cena, o renderer e a câmera são criados pelo App; aqui só os usamos.
  * - O App NÃO chama renderer.render() — drawFrame deve renderizar.
  * - groupsRef: Map<clip.id, THREE.Group>; cada clip tem um grupo.
- * - Áudio do preview é tratado pelo App (updateAudio); ignoramos topAudios.
+ * - Áudio: syncAudioPlayback gerencia HTMLAudioElement para clips de áudio
+ *   standalone; áudio de vídeo é gateado pelo conjunto audível (topAudios).
  */
 
 export interface RenderEngineContext {
@@ -68,6 +70,11 @@ export async function drawFrame(ctx: RenderEngineContext): Promise<void> {
   const frame = { width: ctx.projectConfig.width, height: ctx.projectConfig.height };
   const isPlaying = !!ctx.isPlaying;
 
+  // Conjunto de IDs audíveis (topAudios já filtrado pelo App: sem img/text,
+  // respeita track-mute e clip-mute). Usado para gating de áudio de vídeo.
+  const audibleClips = ctx.topAudios.current ?? [];
+  const audibleIds = new Set(audibleClips.map((c: any) => String(c.id)));
+
   // 1. Remove grupos de clips que não estão mais visíveis.
   const aliveIds = new Set(clips.map((c) => c.id));
   for (const [id, group] of groups) {
@@ -91,16 +98,31 @@ export async function drawFrame(ctx: RenderEngineContext): Promise<void> {
       updateClipGroup(
         group, clip, ctx.time, isPlaying,
         ctx.getInterpolatedValueWithFades, ctx.currentProjectPath, frame, index,
+        audibleIds.has(String(clip.id)),
       );
     } catch (e) {
       console.error(`[Render] erro ao atualizar clip ${clip?.name}:`, e);
     }
   });
 
-  // 3. Renderiza o quadro.
+  // 3. Sincroniza áudio standalone (audio-type clips via HTMLAudioElement pool).
+  //    isPlaying=false durante exportação → nenhum player iniciado (correto).
+  try {
+    syncAudioPlayback(
+      audibleClips,
+      ctx.time,
+      isPlaying,
+      ctx.currentProjectPath,
+      ctx.getInterpolatedValueWithFades,
+    );
+  } catch (e) {
+    console.error("[Render] erro em syncAudioPlayback:", e);
+  }
+
+  // 4. Renderiza o quadro.
   renderer.render(scene, camera);
 
-  // 4. Mantém o loop contínuo só enquanto está tocando (vídeo fluido).
+  // 5. Mantém o loop contínuo só enquanto está tocando (vídeo fluido).
   loopTarget = { scene, renderer, camera };
   if (isPlaying) startRenderLoop();
   else stopRenderLoop();

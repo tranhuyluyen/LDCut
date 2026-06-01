@@ -107,4 +107,13 @@ export function textureNaturalSize(
   return w > 0 && h > 0 ? { w, h } : null;
 }
 
+/**
+ * Converte dB (0 = unidade, −100 = silêncio) para ganho linear [0..1].
+ * Usado por audio-playback.ts e clip-mesh.ts (DRY).
+ */
+export function dbToLinear(db: number): number {
+  if (!Number.isFinite(db)) return 1;
+  return Math.max(0, Math.min(1, Math.pow(10, db / 20)));
+}
+
 export { convertFileSrc };
