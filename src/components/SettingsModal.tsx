@@ -238,8 +238,9 @@ const executeRestore = async () => {
         }
         
         showNotify(`${type} successfully updated to: ${fullPath}`, 'success');
-        //window.location.reload();
-
+        // Recarrega para que o checkConfig do App releia o workspace e popule o
+        // rootPath (sem isso, criar projeto falha silenciosamente após o setup).
+        window.location.reload();
 
       } catch (err) {
         console.error(`Error in configurate dir ${type}:`, err);

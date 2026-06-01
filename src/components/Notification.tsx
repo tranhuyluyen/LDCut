@@ -39,7 +39,9 @@ const Notifications = forwardRef<NotificationsRef, NotificationsProps>(({ onNewN
         })
         .catch(err => console.error("WannaCut Notification Error:", err));
     }
-  }, [onNewNotifications]);
+    // Roda apenas uma vez na montagem. Antes dependia de `onNewNotifications`,
+    // que (não memoizado) recriava a cada render → o check disparava em loop.
+  }, []);
 
   return (
     <AnimatePresence>

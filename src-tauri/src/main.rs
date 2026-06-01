@@ -164,15 +164,18 @@ async fn check_notifications(settings_path: String) -> Result<Vec<Notification>,
     let client = reqwest::Client::new();
     
     // Especificamos que o erro vindo do reqwest é um reqwest::Error para o compilador não se perder
-    let response = client.get(url)
-        .header("User-Agent", "WannaCut-App")
-        .send()
-        .await
-        .map_err(|e: reqwest::Error| e.to_string())?;
-    
-    let data: serde_json::Value = response.json()
-        .await
-        .map_err(|e: reqwest::Error| e.to_string())?;
+    // Degrada graciosamente: se o servidor remoto estiver indisponível ou
+    // retornar algo que não seja JSON, não lançamos erro (evita spam no console);
+    // apenas tratamos como "sem notificações".
+    let response = match client.get(url).header("User-Agent", "WannaCut-App").send().await {
+        Ok(r) => r,
+        Err(_) => return Ok(Vec::new()),
+    };
+
+    let data: serde_json::Value = match response.json().await {
+        Ok(d) => d,
+        Err(_) => return Ok(Vec::new()),
+    };
         
     let remote_msgs: Vec<Notification> = serde_json::from_value(data["messages"].clone())
         .unwrap_or_default();
@@ -1231,9 +1234,44 @@ async fn transfer_folder_content(old_path: String, new_path: String) -> Result<(
 
 #[tauri::command]
 async fn get_system_gpus() -> Vec<String> {
-    // Exemplo usando detecção simples. 
-    // Em produção, você pode usar a crate 'wgpu' ou 'sysinfo'
-    vec!["NVIDIA GeForce RTX 3060".into(), "Intel Iris Xe Graphics".into()]
+    // Detecção real por plataforma. Retorna lista vazia se nada for encontrado
+    // (a UI mostra apenas "None"), em vez de valores fictícios.
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000; // evita flash de console
+        let output = Command::new("powershell")
+            .args([
+                "-NoProfile", "-NonInteractive", "-Command",
+                "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name",
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        if let Ok(out) = output {
+            let gpus: Vec<String> = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect();
+            return gpus;
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let output = Command::new("sh")
+            .args(["-c", "lspci -mm | grep -Ei 'vga|3d|display'"])
+            .output();
+        if let Ok(out) = output {
+            let gpus: Vec<String> = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                // pega o nome do dispositivo entre aspas no formato -mm do lspci
+                .filter_map(|l| l.split('"').nth(5).map(|s| s.trim().to_string()))
+                .filter(|l| !l.is_empty())
+                .collect();
+            return gpus;
+        }
+    }
+    Vec::new()
 }
 
 #[tauri::command]
